@@ -32,14 +32,11 @@ year: 'numeric',
 
 return (
 <section className="attendance-report container py-4 text-start">
-<h1 className="h3 d-flex flex-wrap align-items-baseline gap-3">
-{selectedDate === today ? "Today's Attendance" : 'Attendance'}
-{selectedDate && <time dateTime={selectedDate} className="fs-5 text-muted">{formattedDate}</time>}
-</h1>
+
 
 <div className="report-controls d-flex flex-wrap align-items-end gap-3 mb-4">
     <div style={{ maxWidth: '280px' }}>
-    <label htmlFor="report-date" className="form-label">Date</label>
+    <label htmlFor="report-date" className="form-label">Attendance Date</label>
     <input
         id="report-date"
         type="date"

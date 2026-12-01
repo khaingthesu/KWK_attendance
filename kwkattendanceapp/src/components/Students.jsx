@@ -1,9 +1,11 @@
 import { useState } from 'react'
+import { Collapse } from 'react-bootstrap'
 import { programs, programOrder } from '../data/programs'
 
 //in the students tab--> there is program, roaster, addStudent, removeStudent
 function ProgramColumn({ programId, roster, addStudent, removeStudent }) {
 const [newName, setNewName] = useState('')
+const [expanded, setExpanded] = useState(false)
 const students = [...(roster[programId]?.students || [])].sort((a, b) =>
     a.localeCompare(b, 'en', { sensitivity: 'base' })
 )
@@ -22,11 +24,25 @@ function handleRemove(name) {
 }
 
 return (
-<div className="card students-column">
-    <div className="card-header">
-    <h2 className="h6 mb-0">{programName}</h2>
-    <small className="text-muted">{students.length} students</small>
-    </div>
+<div className={`card students-column student-program${expanded ? ' is-expanded' : ''}`}>
+    <h2 className="h6 mb-0">
+        <button
+            type="button"
+            id={`program-toggle-${programId}`}
+            className="student-program-toggle"
+            aria-expanded={expanded}
+            aria-controls={`program-roster-${programId}`}
+            onClick={() => setExpanded((open) => !open)}
+        >
+            <span>
+                <span className="d-block fw-semibold">{programName}</span>
+                <span className="d-block text-muted small mt-1">{students.length} students</span>
+            </span>
+            <span className="student-program-chevron" aria-hidden="true">⌄</span>
+        </button>
+    </h2>
+    <Collapse in={expanded}>
+    <div id={`program-roster-${programId}`} role="region" aria-labelledby={`program-toggle-${programId}`}>
     <ul className="list-group list-group-flush">
     {students.length === 0 && (
         <li className="list-group-item text-muted">No students yet.</li>
@@ -62,6 +78,8 @@ return (
         </button>
     </form>
     </div>
+    </div>
+    </Collapse>
 </div>
 )
 }
@@ -74,7 +92,8 @@ return (
     Add or remove students per program. Changes apply to future classes. Past saved
     attendance keeps the names it was saved with.
     </p>
-    <div className="students-columns d-flex flex-column flex-lg-row flex-lg-wrap gap-3 pb-3">
+    <p className="text-muted small mt-2 mb-3">Select a program to view or manage its students.</p>
+    <div className="students-columns d-flex flex-column flex-lg-row flex-lg-wrap align-items-start gap-3 pb-3">
     {programOrder.map((programId) => (
         <ProgramColumn
         key={programId}

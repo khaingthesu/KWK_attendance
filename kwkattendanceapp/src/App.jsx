@@ -2,7 +2,7 @@ import { onAuthStateChanged, signOut } from 'firebase/auth'
 import { collection, deleteDoc, doc, onSnapshot, runTransaction, setDoc, writeBatch } from 'firebase/firestore'
 import { useEffect, useState } from 'react'
 import { Container, Nav, Navbar } from 'react-bootstrap'
-import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Link, NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import './App.css'
 import logo from './assets/Logo.jpg'
 import SignIn from './auth/signin.jsx'
@@ -449,23 +449,23 @@ const attendancePage = (
 
 return (
 <BrowserRouter>
-    <Navbar expand="lg" collapseOnSelect className="border-bottom mb-3">
+    <Navbar expand="lg" collapseOnSelect className="app-navbar">
     <Container>
 
         <Navbar.Brand as={Link} to="/" className="d-flex align-items-center gap-2">
         <img src={logo} alt="Ken Wa Kan logo" width="48" height="48" />
-        <span className="navbar-title">Ken Wa Kan Instructor Attendance App</span>
+        <span className="navbar-title">Ken Wa Kan<span className="navbar-subtitle">Instructor Attendance App</span></span>
         </Navbar.Brand>
 
         {user && !authLoading && <>
         <Navbar.Toggle aria-controls="main-nav" />
         <Navbar.Collapse id="main-nav">
             <Nav className="ms-auto">
-            <Nav.Link as={Link} to="/attendance">Attendance</Nav.Link>
-            <Nav.Link as={Link} to="/reports">Reports</Nav.Link>
-            <Nav.Link as={Link} to="/students">Students</Nav.Link>
-            <Nav.Link as={Link} to="/schedule">Schedule</Nav.Link>
-            <Nav.Link as="button" type="button" onClick={handleSignOut} disabled={signingOut}>
+            <Nav.Link as={NavLink} eventKey="/attendance" to="/attendance">Attendance</Nav.Link>
+            <Nav.Link as={NavLink} eventKey="/reports" to="/reports">Reports</Nav.Link>
+            <Nav.Link as={NavLink} eventKey="/students" to="/students">Students</Nav.Link>
+            <Nav.Link as={NavLink} eventKey="/schedule" to="/schedule">Schedule</Nav.Link>
+            <Nav.Link as="button" type="button" className="nav-signout" onClick={handleSignOut} disabled={signingOut}>
                 {signingOut ? 'Signing out…' : 'Sign Out'}
             </Nav.Link>
             </Nav>
