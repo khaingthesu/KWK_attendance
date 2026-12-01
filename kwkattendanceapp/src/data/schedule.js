@@ -27,6 +27,23 @@ export const weekdayLabels = {
 // Tag options for the Schedule add form and badges. '' means no tag.
 export const TAG_OPTIONS = ['', 'ZOOM', 'In Person', 'SPARRING']
 
+// Compare minutes since midnight rather than the displayed time strings.
+// Unknown time formats stay at the end; equal times keep their existing order.
+function classTimeMinutes(time) {
+    const match = String(time || '').trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i)
+    if (!match) return Infinity
+    let hours = Number(match[1])
+    const minutes = Number(match[2])
+    const period = match[3]?.toUpperCase()
+    if (minutes > 59 || (period ? hours < 1 || hours > 12 : hours > 23)) return Infinity
+    if (period) hours = hours % 12 + (period === 'PM' ? 12 : 0)
+    return hours * 60 + minutes
+}
+
+export function sortClassesByTime(classes) {
+    return [...classes].sort((a, b) => classTimeMinutes(a.time) - classTimeMinutes(b.time))
+}
+
 // getDay() returns 0=Sunday..6=Saturday. Anchor at noon to avoid timezone
 // rollover (same pattern report.jsx uses for formatting).
 const GETDAY_TO_WEEKDAY = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
