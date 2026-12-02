@@ -16,7 +16,8 @@
   --bs-font-sans-serif: var(--sans);
   --bs-body-font-family: var(--sans);
   --bs-body-line-height: 1.6;
-  --mono: ui-monospace, Consolas, monospace;
+  --mono: var(--sans);
+  --bs-font-monospace: var(--sans);
 
   font: 18px/145% var(--sans);
   letter-spacing: normal;

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Collapse } from 'react-bootstrap'
 import { programOrder, programs } from '../data/programs'
 import { TAG_OPTIONS, weekdayLabels, weekdayOrder } from '../data/schedule'
 
@@ -13,6 +14,8 @@ function tagBadgeClass(tag) {
 // One card per weekday. Lists that day's classes (remove with confirm) and an
 // add form at the bottom. To change a class, remove and re-add it.
 function WeekdayColumn({ weekday, classes, addScheduleClass, removeScheduleClass }) {
+    const [expanded, setExpanded] = useState(false)
+    const [showAddForm, setShowAddForm] = useState(false)
     const [label, setLabel] = useState('')
     const [time, setTime] = useState('')
     const [tag, setTag] = useState('')
@@ -57,25 +60,41 @@ function WeekdayColumn({ weekday, classes, addScheduleClass, removeScheduleClass
     }
 
     return (
-        <div className="card students-column">
-            <div className="card-header">
-                <h2 className="h6 mb-0">{weekdayName}</h2>
-                <small className="text-muted">{classes.length} classes</small>
-            </div>
+        <div className={`card student-program schedule-day${expanded ? ' is-expanded' : ''}`}>
+            <h2 className="h6 mb-0">
+                <button
+                    type="button"
+                    id={`day-toggle-${weekday}`}
+                    className="student-program-toggle"
+                    aria-expanded={expanded}
+                    aria-controls={`day-content-${weekday}`}
+                    onClick={() => setExpanded((open) => !open)}
+                >
+                    <span className="d-flex flex-wrap align-items-center gap-3">
+                        <span className="fw-semibold">{weekdayName}</span>
+                        <span className="small text-muted">{classes.length} classes</span>
+                    </span>
+                    <span className="student-program-chevron" aria-hidden="true">⌄</span>
+                </button>
+            </h2>
+            <Collapse in={expanded}>
+            <div id={`day-content-${weekday}`} role="region" aria-labelledby={`day-toggle-${weekday}`}>
+
             <ul className="list-group list-group-flush">
                 {classes.length === 0 && (
                     <li className="list-group-item text-muted">No classes yet.</li>
                 )}
                 {classes.map((cls) => (
-                    <li key={cls.id} className="list-group-item d-flex justify-content-between align-items-center gap-2">
-                        <span>
-                            {cls.label} — {cls.time}
-                            {cls.tag && <span className={`${tagBadgeClass(cls.tag)} ms-2`}>{cls.tag}</span>}
+                    <li key={cls.id} className="list-group-item schedule-class-row">
+                        <span className="schedule-class-time">{cls.time}</span>
+                        <span className="schedule-class-info">
+                            <span className="fw-semibold">{cls.label}</span>
+                            {cls.tag && <span className={tagBadgeClass(cls.tag)}>{cls.tag}</span>}
                         </span>
                         <button
                             type="button"
                             className="btn btn-sm btn-outline-danger"
-                            style={{ minHeight: '36px' }}
+                            style={{ minHeight: '44px' }}
                             aria-label={`Remove ${cls.label} at ${cls.time} from ${weekdayName}`}
                             onClick={() => handleRemove(cls)}
                         >
@@ -85,8 +104,19 @@ function WeekdayColumn({ weekday, classes, addScheduleClass, removeScheduleClass
                 ))}
             </ul>
             <div className="card-body">
-                <form className="d-flex flex-column gap-2" onSubmit={handleAdd}>
-                    <label htmlFor={`label-${weekday}`} className="form-label mb-0">Add class</label>
+                <button
+                    type="button"
+                    className="btn btn-outline-primary"
+                    aria-expanded={showAddForm}
+                    aria-controls={`add-class-form-${weekday}`}
+                    onClick={() => setShowAddForm((open) => !open)}
+                >
+                    {showAddForm ? 'Close add-class form' : '+ Add class'}
+                </button>
+                <Collapse in={showAddForm}>
+                <div id={`add-class-form-${weekday}`}>
+                <form className="schedule-add-form d-flex flex-column gap-2 mt-3" onSubmit={handleAdd}>
+                    <label htmlFor={`label-${weekday}`} className="form-label mb-0">Class name</label>
                     <input
                         id={`label-${weekday}`}
                         type="text"
@@ -96,6 +126,7 @@ function WeekdayColumn({ weekday, classes, addScheduleClass, removeScheduleClass
                         value={label}
                         onChange={(event) => setLabel(event.target.value)}
                     />
+                    <label htmlFor={`time-${weekday}`} className="form-label mb-0">Start time</label>
                     <input
                         id={`time-${weekday}`}
                         type="text"
@@ -105,6 +136,7 @@ function WeekdayColumn({ weekday, classes, addScheduleClass, removeScheduleClass
                         value={time}
                         onChange={(event) => setTime(event.target.value)}
                     />
+                    <label htmlFor={`tag-${weekday}`} className="form-label mb-0">Class tag</label>
                     <select
                         id={`tag-${weekday}`}
                         className="form-select"
@@ -146,7 +178,11 @@ function WeekdayColumn({ weekday, classes, addScheduleClass, removeScheduleClass
                         Add Class
                     </button>
                 </form>
+                </div>
+                </Collapse>
             </div>
+            </div>
+            </Collapse>
         </div>
     )
 }
@@ -155,11 +191,9 @@ function Schedule({ schedule, addScheduleClass, removeScheduleClass }) {
     return (
         <section className="container-fluid py-4 text-start">
             <h1 className="h3">Weekly Schedule</h1>
-            <p className="text-muted">
-                Add or remove classes per weekday. To change a class, remove it and add it again.
-                Editing the schedule never changes saved attendance.
-            </p>
-            <div className="students-columns d-flex flex-column flex-lg-row flex-lg-wrap gap-3 pb-3">
+          
+            <p className="text-muted small mt-2 mb-3">Select a day to view its classes or add a new one/ remove.</p>
+            <div className="schedule-days d-flex flex-column gap-3 pb-3">
                 {weekdayOrder.map((weekday) => (
                     <WeekdayColumn
                         key={weekday}
