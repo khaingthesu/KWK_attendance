@@ -30,7 +30,8 @@ export const TAG_OPTIONS = ['', 'ZOOM', 'In Person', 'SPARRING']
 // Compare minutes since midnight rather than the displayed time strings.
 // Unknown time formats stay at the end; equal times keep their existing order.
 function classTimeMinutes(time) {
-    const match = String(time || '').trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i)
+    const startTime = String(time || '').split(/\s*[-–—]\s*/)[0].trim()
+    const match = startTime.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i)
     if (!match) return Infinity
     let hours = Number(match[1])
     const minutes = Number(match[2])
@@ -42,6 +43,18 @@ function classTimeMinutes(time) {
 
 export function sortClassesByTime(classes) {
     return [...classes].sort((a, b) => classTimeMinutes(a.time) - classTimeMinutes(b.time))
+}
+
+// Older saved seed classes contain only a start time. Fill in their known end
+// time for display, while preserving custom classes and edited time ranges.
+export function withClassTimeRanges(weekday, classes) {
+    return classes.map((entry) => {
+        if (/[-–—]/.test(entry.time || '')) return entry
+        const seeded = seedSchedule[weekday]?.find((candidate) => candidate.id === entry.id)
+        if (!seeded || classTimeMinutes(entry.time) === Infinity ||
+            classTimeMinutes(entry.time) !== classTimeMinutes(seeded.time)) return entry
+        return { ...entry, time: seeded.time }
+    })
 }
 
 // getDay() returns 0=Sunday..6=Saturday. Anchor at noon to avoid timezone

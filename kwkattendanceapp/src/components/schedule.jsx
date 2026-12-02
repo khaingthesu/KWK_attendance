@@ -126,12 +126,12 @@ function WeekdayColumn({ weekday, classes, addScheduleClass, removeScheduleClass
                         value={label}
                         onChange={(event) => setLabel(event.target.value)}
                     />
-                    <label htmlFor={`time-${weekday}`} className="form-label mb-0">Start time</label>
+                    <label htmlFor={`time-${weekday}`} className="form-label mb-0">Start and end time</label>
                     <input
                         id={`time-${weekday}`}
                         type="text"
                         className="form-control"
-                        placeholder="3:30 PM"
+                        placeholder="12:30 PM - 1:30 PM"
                         aria-label={`Class time for ${weekdayName}`}
                         value={time}
                         onChange={(event) => setTime(event.target.value)}

@@ -11,7 +11,7 @@ import Report from './components/report.jsx'
 import Schedule from './components/schedule.jsx'
 import Students from './components/students.jsx'
 import { programOrder, programs } from './data/programs'
-import { seedSchedule, sortClassesByTime, weekdayIdFromDate, weekdayOrder } from './data/schedule'
+import { seedSchedule, sortClassesByTime, weekdayIdFromDate, weekdayOrder, withClassTimeRanges } from './data/schedule'
 import { auth, db } from './firebase/firebase'
 
 function getToday() {
@@ -165,7 +165,7 @@ useEffect(() => {
     const unsubSchedule = onSnapshot(collection(db, 'schedule'), (snapshot) => {
         const next = {}
         snapshot.forEach((d) => {
-            next[d.id] = sortClassesByTime(d.data().classes || [])
+            next[d.id] = sortClassesByTime(withClassTimeRanges(d.id, d.data().classes || []))
         })
         setSchedule(next)
         setScheduleLoaded(true)
