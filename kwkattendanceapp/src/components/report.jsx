@@ -150,6 +150,7 @@ return (
             ))}
             </tbody>
         </table>
+        <span aria-live="polite">({record.students.length} students present)</span>
         </div>
     </div>
     )
