@@ -184,22 +184,7 @@ return (
         )}
         </div>
 
-        {/* Assistant instructor — per class, optional free-text input. Shows the
-            selected class's own assistant and writes changes to that class's
-            record. Empty is allowed: the instructor still saves without it.
-            Editable only once a class is selected. Does not filter the list. */}
-        <div className="mb-3">
-        <label htmlFor="assistant-instructor" className="form-label">Assistant instructor</label>
-        <input
-            id="assistant-instructor"
-            type="text"
-            className="form-control"
-            placeholder="optional"
-            value={displayedAssistant}
-            disabled={!selectedClass}
-            onChange={(event) => changeAssistant(event.target.value)}
-        />
-        </div>
+
     </>
     )}
 
