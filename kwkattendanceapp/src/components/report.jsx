@@ -115,7 +115,9 @@ return (
     const recordLabel = record.classLabel || record.programName
     return (
     <div key={recordKey} className="mb-4">
-    
+        <h3 className="h5">
+            {recordLabel} 
+        </h3>
         <InstructorEditor instructor={record.instructor} recordLabel={`${recordLabel} at ${timeLabel}`}
             onSave={(name) => updateInstructor(recordKey, name)} />
             {record.assistant && (
@@ -148,9 +150,6 @@ return (
             ))}
             </tbody>
         </table>
-        <h3 className="h5">
-            {recordLabel} <span aria-live="polite">({record.students.length} students present)</span>
-        </h3>
         </div>
     </div>
     )
