@@ -16,6 +16,24 @@ const [savedMessage, setSavedMessage] = useState('')
 const [saving, setSaving] = useState(false)
 const [newName, setNewName] = useState('')
 const [search, setSearch] = useState('')
+const [summaryTop, setSummaryTop] = useState(0)
+// Keep the class summary below the sticky navigation, including its mobile menu.
+useEffect(() => {
+    const navbar = document.querySelector('.app-navbar')
+    if (!navbar) return
+    const updateSummaryTop = () => {
+        const top = Number.parseFloat(getComputedStyle(navbar).top) || 0
+        setSummaryTop(top + navbar.getBoundingClientRect().height + 8)
+    }
+    updateSummaryTop()
+    const observer = new ResizeObserver(updateSummaryTop)
+    observer.observe(navbar)
+    window.addEventListener('resize', updateSummaryTop)
+    return () => {
+        observer.disconnect()
+        window.removeEventListener('resize', updateSummaryTop)
+    }
+}, [])
 // Pre-class instructor entry point. Before a class is selected there is no
 // class record to store against, so this holds the instructor chosen in Stage 1.
 // It enforces the "pick an instructor before the class dropdown unlocks" rule.
@@ -191,13 +209,15 @@ return (
     {/* STAGE 2 — shown once a class is selected: the roster and class-specific content. */}
     {date && selectedClass && (
     <>
+        <div className="attendance-class-summary mb-3" style={{ top: summaryTop }}>
         <h2 className="h5">
             {selectedClass.label} — {selectedClass.time}
             {selectedClass.tag && <span className={`${tagBadgeClass(selectedClass.tag)} ms-2`}>{selectedClass.tag}</span>}
         </h2>
-        <p className="mb-3" aria-live="polite">
+        <p className="mb-0" aria-live="polite" aria-atomic="true">
         {presentStudents.length} of {students.length} students present
         </p>
+        </div>
 
         <div className="input-group mb-3" style={{ maxWidth: '260px' }}>
         
