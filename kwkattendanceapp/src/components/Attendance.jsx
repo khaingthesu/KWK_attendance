@@ -109,7 +109,7 @@ return (
             instructor; changing it persists to that class's record. Does not
             filter the list. Placeholder options; wire to real instructor data later. */}
         <div className="mb-3">
-        <label htmlFor="instructor-select" className="form-label">Instructor name</label>
+        <label htmlFor="instructor-select" className="form-label">Who takes the attendance? Choose your name please😉</label>
         <select
             id="instructor-select"
             className="form-select"
@@ -139,6 +139,7 @@ return (
             <option value="Senpai Tak">Senpai Tak</option>
             <option value="Senpai Khaing">Senpai Khaing</option>
             <option value="Rachel">Rachel</option>
+            <option value="Arsenio">Arsenio</option>
         </select>
         </div>
 
