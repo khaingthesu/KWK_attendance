@@ -148,7 +148,7 @@ return (
                 }
             }}
         >
-            <option value="">Select instructor</option>
+            <option value="">Who takes the attendance?</option>
             <option value="Shihan Michelle">Shihan Michelle</option>
             <option value="Sensei Zelda">Sensei Zelda</option>
             <option value="Sensei Diane">Sensei Diane</option>
