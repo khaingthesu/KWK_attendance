@@ -311,6 +311,20 @@ async function saveAttendance() {
     }
 }
 
+async function updateInstructor(recordKey, name) {
+    const instructor = name.trim()
+    if (!instructor) throw new Error('Instructor name is required.')
+    const savedRef = doc(db, 'saved', docIdFor(recordKey))
+    const draftRef = doc(db, 'drafts', docIdFor(recordKey))
+    await runTransaction(db, async (transaction) => {
+        const saved = await transaction.get(savedRef)
+        const draft = await transaction.get(draftRef)
+        if (!saved.exists()) throw new Error('The saved report no longer exists.')
+        transaction.update(savedRef, { instructor })
+        if (draft.exists()) transaction.update(draftRef, { instructor })
+    })
+}
+
 function undoPresent(recordKey, name) {
     const savedRecord = savedAttendance[recordKey]
     if (savedRecord) {
@@ -482,7 +496,7 @@ return (
             <Route path="/signin" element={user ? <Navigate to="/attendance" replace /> : <SignIn />} />
             <Route path="/" element={<Navigate to={user ? '/attendance' : '/signin'} replace />} />
             <Route path="/attendance" element={user ? attendancePage : <Navigate to="/signin" replace />} />
-            <Route path="/reports" element={user ? <Report today={getToday()} savedAttendance={savedAttendance} undoPresent={undoPresent} notes={notes} /> : <Navigate to="/signin" replace />} />
+            <Route path="/reports" element={user ? <Report today={getToday()} savedAttendance={savedAttendance} undoPresent={undoPresent} notes={notes} updateInstructor={updateInstructor} /> : <Navigate to="/signin" replace />} />
             <Route path="/students" element={user ? <Students roster={roster} addStudent={addStudent} removeStudent={removeStudent} /> : <Navigate to="/signin" replace />} />
             <Route path="/schedule" element={user ? <Schedule schedule={schedule} roster={roster} addScheduleClass={addScheduleClass} removeScheduleClass={removeScheduleClass} /> : <Navigate to="/signin" replace />} />
             <Route path="*" element={<Navigate to={user ? '/attendance' : '/signin'} replace />} />

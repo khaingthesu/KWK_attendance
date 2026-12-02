@@ -9,7 +9,56 @@ if (/PM/i.test(match[3])) hour += 12
 return hour * 60 + parseInt(match[2], 10)
 }
 
-function Report({ today, savedAttendance, undoPresent, notes }) {
+function InstructorEditor({ instructor, recordLabel, onSave }) {
+const [editing, setEditing] = useState(false)
+const [name, setName] = useState('')
+const [saving, setSaving] = useState(false)
+const [error, setError] = useState('')
+
+async function handleSubmit(event) {
+    event.preventDefault()
+    if (!name.trim() || saving) return
+    setSaving(true)
+    setError('')
+    try {
+        await onSave(name.trim())
+        setEditing(false)
+    } catch {
+        setError('Unable to save the instructor. Please try again.')
+    } finally {
+        setSaving(false)
+    }
+}
+
+return (
+<div className="mb-2">
+    <strong>Instructor:</strong> {instructor || 'Not recorded'}
+    {!editing ? (
+        <button type="button" className="btn btn-outline-primary btn-sm ms-2 report-action"
+            aria-label={`Edit instructor for ${recordLabel}`}
+            onClick={() => { setName(instructor || ''); setError(''); setEditing(true) }}>
+            Edit
+        </button>
+    ) : (
+        <form className="report-action mt-2" onSubmit={handleSubmit}>
+            <label className="form-label d-block">
+                Instructor name
+                <input className="form-control mt-1" value={name} required autoFocus
+                    disabled={saving} onChange={(event) => setName(event.target.value)} />
+            </label>
+            <button type="submit" className="btn btn-primary btn-sm" disabled={saving || !name.trim()}>
+                {saving ? 'Saving…' : 'Save'}
+            </button>
+            <button type="button" className="btn btn-outline-secondary btn-sm ms-2"
+                disabled={saving} onClick={() => setEditing(false)}>Cancel</button>
+            {error && <p className="text-danger mt-2" role="alert">{error}</p>}
+        </form>
+    )}
+</div>
+)
+}
+
+function Report({ today, savedAttendance, undoPresent, notes, updateInstructor }) {
 const [selectedDate, setSelectedDate] = useState(today)
 const selectedRecords = Object.entries(savedAttendance)
 .filter(([, record]) => record.date === selectedDate && record.students.length > 0)
@@ -23,12 +72,6 @@ if (!timeGroups[label]) timeGroups[label] = []
 timeGroups[label].push([recordKey, record])
 })
 const orderedTimes = Object.keys(timeGroups).sort((a, b) => timeToMinutes(a) - timeToMinutes(b))
-
-const formattedDate = selectedDate ? new Date(`${selectedDate}T12:00:00`).toLocaleDateString('en-US', {
-month: 'short',
-day: 'numeric',
-year: 'numeric',
-}) : ''
 
 return (
 <section className="attendance-report container py-4 text-start">
@@ -75,12 +118,11 @@ return (
         <h3 className="h5">
             {recordLabel} <span aria-live="polite">({record.students.length} students present)</span>
         </h3>
-        <p className="mb-2">
-            <strong>Instructor:</strong> {record.instructor || 'Not recorded'}
+        <InstructorEditor instructor={record.instructor} recordLabel={`${recordLabel} at ${timeLabel}`}
+            onSave={(name) => updateInstructor(recordKey, name)} />
             {record.assistant && (
-                <><br /><strong>Assistant instructor:</strong> {record.assistant}</>
+                <p className="mb-2"><strong>Assistant instructor:</strong> {record.assistant}</p>
             )}
-        </p>
         <div className="table-responsive">
         <table className="table align-middle" aria-label={`${recordLabel} at ${timeLabel}`}>
             <thead className="visually-hidden">
