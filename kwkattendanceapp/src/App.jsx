@@ -1,5 +1,5 @@
 import { onAuthStateChanged, signOut } from 'firebase/auth'
-import { collection, deleteDoc, doc, onSnapshot, runTransaction, setDoc, writeBatch } from 'firebase/firestore'
+import { collection, doc, onSnapshot, runTransaction, setDoc, writeBatch } from 'firebase/firestore'
 import { useEffect, useState } from 'react'
 import { Container, Nav, Navbar } from 'react-bootstrap'
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes } from 'react-router-dom'
@@ -10,6 +10,7 @@ import Attendance from './components/attendance.jsx'
 import Report from './components/report.jsx'
 import Schedule from './components/schedule.jsx'
 import Students from './components/students.jsx'
+import { recordInstructor, requireInstructor } from './data/attendance'
 import { programOrder, programs } from './data/programs'
 import { seedSchedule, sortClassesByTime, weekdayIdFromDate, weekdayOrder, withClassTimeRanges } from './data/schedule'
 import { auth, db } from './firebase/firebase'
@@ -89,14 +90,19 @@ useEffect(() => {
                     if (!currentDraft.exists() || currentSaved.exists()) return
                     const data = currentDraft.data()
                     if (data.date !== draft.date || data.classId !== draft.classId || !Array.isArray(data.students) || !data.students.length) return
+                    if (!recordInstructor(data)) {
+                        setAuthError(`Select an instructor for ${data.classLabel || data.classId} on ${data.date} before saving attendance.`)
+                        return
+                    }
                     transaction.set(savedRef, {
                         date: data.date,
                         classId: data.classId,
                         classLabel: data.classLabel || data.programName || '',
                         time: data.time || '',
                         tag: data.tag || '',
-                        instructor: data.instructor || '',
+                        instructor: requireInstructor(data.instructor),
                         assistant: data.assistant || '',
+                        note: data.note ?? '',
                         students: data.students,
                     })
                 })
@@ -124,6 +130,7 @@ useEffect(() => {
             nextMeta[key] = {
                 instructor: data.instructor || '',
                 assistant: data.assistant || '',
+                note: data.note ?? '',
             }
         })
         setAttendance(next)
@@ -144,6 +151,7 @@ useEffect(() => {
                 tag: data.tag || '',
                 instructor: data.instructor || '',
                 assistant: data.assistant || '',
+                note: data.note ?? '',
                 students: data.students || [],
             }
         })
@@ -242,17 +250,25 @@ async function handleSignOut() {
 }
 
 function setDraft(recordKey, students, meta) {
-    setAttendance((records) => ({ ...records, [recordKey]: students }))
     const { date: recDate, classId: recClassId } = parseKey(recordKey)
     const existingSaved = savedAttendance[recordKey]
     const existingDraftMeta = draftMeta[recordKey]
     const classLabel = meta?.label ?? existingSaved?.classLabel ?? ''
     const time = meta?.time ?? existingSaved?.time ?? ''
     const tag = meta?.tag ?? existingSaved?.tag ?? ''
-    const instructor = meta?.instructor ?? existingDraftMeta?.instructor ?? existingSaved?.instructor ?? ''
+    let instructor
+    try {
+        instructor = requireInstructor(meta?.instructor ?? recordInstructor(existingDraftMeta, existingSaved))
+    } catch (error) {
+        setAuthError(error.message)
+        return
+    }
+    setAttendance((records) => ({ ...records, [recordKey]: students }))
     const assistant = meta?.assistant ?? existingDraftMeta?.assistant ?? existingSaved?.assistant ?? ''
-    setDraftMeta((records) => ({ ...records, [recordKey]: { instructor, assistant } }))
-    setDoc(doc(db, 'drafts', docIdFor(recordKey)), {
+    const note = meta?.note ?? existingDraftMeta?.note ?? existingSaved?.note ?? ''
+    setDraftMeta((records) => ({ ...records, [recordKey]: { instructor, assistant, note } }))
+    const batch = writeBatch(db)
+    batch.set(doc(db, 'drafts', docIdFor(recordKey)), {
         date: recDate,
         classId: recClassId,
         classLabel,
@@ -260,15 +276,15 @@ function setDraft(recordKey, students, meta) {
         tag,
         instructor,
         assistant,
+        note,
         students,
-    }).catch(() => setAuthError('Unable to save the mark. Check your connection.'))
+    })
 
     if (existingSaved) {
         if (students.length === 0) {
-            deleteDoc(doc(db, 'saved', docIdFor(recordKey)))
-                .catch(() => setAuthError('Unable to update the report. Check your connection.'))
+            batch.delete(doc(db, 'saved', docIdFor(recordKey)))
         } else {
-            setDoc(doc(db, 'saved', docIdFor(recordKey)), {
+            batch.set(doc(db, 'saved', docIdFor(recordKey)), {
                 date: recDate,
                 classId: recClassId,
                 classLabel,
@@ -276,44 +292,49 @@ function setDraft(recordKey, students, meta) {
                 tag,
                 instructor,
                 assistant,
+                note,
                 students,
-            }).catch(() => setAuthError('Unable to update the report. Check your connection.'))
+            })
         }
     }
+    batch.commit().catch(() => setAuthError('Unable to save attendance changes. Check your connection.'))
 }
 
-async function saveAttendance() {
-    const dayClasses = schedule[weekdayIdFromDate(date)] || []
-    const markedClasses = dayClasses.filter((cls) => attendance[`${date}/${cls.id}`]?.length)
-    if (markedClasses.length === 0) return false
-    const batch = writeBatch(db)
-    for (const cls of markedClasses) {
-        const recordKey = `${date}/${cls.id}`
-        const existingSaved = savedAttendance[recordKey]
-        const meta = draftMeta[recordKey]
-        batch.set(doc(db, 'saved', docIdFor(recordKey)), {
-            date,
-            classId: cls.id,
-            classLabel: cls.label || '',
-            time: cls.time || '',
-            tag: cls.tag || '',
-            instructor: meta?.instructor || existingSaved?.instructor || '',
-            assistant: meta?.assistant || existingSaved?.assistant || '',
-            students: [...attendance[recordKey]],
-        })
+async function saveAttendance(classId) {
+    const cls = (schedule[weekdayIdFromDate(date)] || []).find((item) => item.id === classId)
+    if (!cls) return false
+    const recordKey = `${date}/${cls.id}`
+    if (!attendance[recordKey]?.length) return false
+    const existingSaved = savedAttendance[recordKey]
+    const meta = draftMeta[recordKey]
+    if (!recordInstructor(meta, existingSaved)) {
+        setAuthError(`Select an instructor for ${cls.label} on ${date} before saving attendance.`)
+        return false
     }
+    const batch = writeBatch(db)
+    batch.set(doc(db, 'saved', docIdFor(recordKey)), {
+        date,
+        classId: cls.id,
+        classLabel: cls.label || '',
+        time: cls.time || '',
+        tag: cls.tag || '',
+        instructor: requireInstructor(recordInstructor(meta, existingSaved)),
+        assistant: meta?.assistant ?? existingSaved?.assistant ?? '',
+        note: meta?.note ?? existingSaved?.note ?? '',
+        students: [...attendance[recordKey]],
+    })
     try {
         await batch.commit()
+        setAuthError('')
         return true
     } catch {
-        setAuthError('Unable to save attendance. Check your connection and try again.')
+        setAuthError('Unable to save attendance for this class. Check your connection and try again.')
         return false
     }
 }
 
 async function updateInstructor(recordKey, name) {
-    const instructor = name.trim()
-    if (!instructor) throw new Error('Instructor name is required.')
+    const instructor = requireInstructor(name)
     const savedRef = doc(db, 'saved', docIdFor(recordKey))
     const draftRef = doc(db, 'drafts', docIdFor(recordKey))
     await runTransaction(db, async (transaction) => {
@@ -338,12 +359,13 @@ function undoPresent(recordKey, name) {
             tag: savedRecord.tag || '',
             instructor: savedRecord.instructor || '',
             assistant: savedRecord.assistant || '',
+            note: savedRecord.note ?? '',
             students,
         }).catch(() => setAuthError('Unable to update the record. Check your connection.'))
     }
     const draftStudents = (attendance[recordKey] || []).filter((student) => student !== name)
     setDraft(recordKey, draftStudents, savedRecord
-        ? { label: savedRecord.classLabel, time: savedRecord.time, tag: savedRecord.tag, instructor: savedRecord.instructor, assistant: savedRecord.assistant }
+        ? { label: savedRecord.classLabel, time: savedRecord.time, tag: savedRecord.tag, instructor: savedRecord.instructor, assistant: savedRecord.assistant, note: savedRecord.note }
         : undefined)
 }
 
@@ -365,14 +387,6 @@ function addExtra(recordKey, name, meta) {
     }).catch(() => setAuthError('Unable to add the name. Check your connection.'))
     const draft = attendance[recordKey] || []
     if (!draft.includes(trimmed)) setDraft(recordKey, [...draft, trimmed], meta)
-}
-
-function saveNote(noteDate, text) {
-    setNotes((records) => ({ ...records, [noteDate]: text }))
-    setDoc(doc(db, 'notes', noteDate), {
-        date: noteDate,
-        text,
-    }).catch(() => setAuthError('Unable to save the note. Check your connection.'))
 }
 
 function addStudent(programId, name) {
@@ -441,7 +455,7 @@ function removeExtra(recordKey, name, meta) {
 }
 
 const attendancePage = (
-    <Attendance
+    <Attendance key={date}
         date={date}
         setDate={setDate}
         attendance={attendance}
@@ -453,8 +467,6 @@ const attendancePage = (
         addExtra={addExtra}
         removeExtra={removeExtra}
         roster={roster}
-        note={notes[date] || ''}
-        saveNote={saveNote}
         schedule={schedule}
         selectedClassId={selectedClassId}
         setSelectedClassId={setSelectedClassId}
@@ -463,6 +475,7 @@ const attendancePage = (
 
 return (
 <BrowserRouter>
+    <div className="karate-bg" aria-hidden="true" />
     <Navbar expand="lg" collapseOnSelect className="app-navbar">
     <Container>
 

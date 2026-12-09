@@ -32,7 +32,7 @@ async function handleSubmit(event) {
 
 return (
 <div className="mb-2">
-    <strong>Instructor:</strong> {instructor || 'Not recorded'}
+    <strong>Instructor:</strong> {instructor || 'Select instructor'}
     {!editing ? (
         <button type="button" className="btn btn-outline-primary btn-sm ms-2 report-action"
             aria-label={`Edit instructor for ${recordLabel}`}
@@ -103,26 +103,30 @@ return (
 
 {selectedDate && dayNote && (
 <div className="mb-4">
-    <h2 className="h5">Notes</h2>
+    <h2 className="h5">Previous day notes</h2>
     <p style={{ whiteSpace: 'pre-wrap' }}>{dayNote}</p>
 </div>
 )}
 
 {orderedTimes.map((timeLabel) => (
 <div key={timeLabel} className="mb-5">
-    <h2 className="h4 border-bottom pb-2">{timeLabel}</h2>
     {timeGroups[timeLabel].map(([recordKey, record]) => {
     const recordLabel = record.classLabel || record.programName
     return (
-    <div key={recordKey} className="mb-4">
-        <h3 className="h5">
-            {recordLabel} 
-        </h3>
+    <div key={recordKey} className="report-class-section mb-4">
+        <div className="report-class-title">
+            <span className="report-class-name">{recordLabel}</span>
+            <span className="report-class-time">{timeLabel}</span>
+        </div>
         <InstructorEditor instructor={record.instructor} recordLabel={`${recordLabel} at ${timeLabel}`}
             onSave={(name) => updateInstructor(recordKey, name)} />
             {record.assistant && (
                 <p className="mb-2"><strong>Assistant instructor:</strong> {record.assistant}</p>
             )}
+        <div className="report-class-note mb-3">
+            <strong>Class notes:</strong>
+            <p className="mb-0" style={{ whiteSpace: 'pre-wrap' }}>{record.note ? record.note : '—'}</p>
+        </div>
         <div className="table-responsive">
         <table className="table align-middle" aria-label={`${recordLabel} at ${timeLabel}`}>
             <thead className="visually-hidden">

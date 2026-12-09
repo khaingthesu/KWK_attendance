@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Button } from 'react-bootstrap'
 import { Link } from 'react-router-dom'
+import { recordInstructor } from '../data/attendance'
 import { classRoster, weekdayIdFromDate } from '../data/schedule'
 
 // Badge color for a class tag.
@@ -11,8 +12,7 @@ function tagBadgeClass(tag) {
     return ''
 }
 
-function Attendance({ date, setDate, attendance, savedAttendance, draftMeta, setDraft, saveAttendance, extras, addExtra, removeExtra, roster, note, saveNote, schedule, selectedClassId, setSelectedClassId }) {
-const [savedMessage, setSavedMessage] = useState('')
+function Attendance({ date, setDate, attendance, savedAttendance, draftMeta, setDraft, saveAttendance, extras, addExtra, removeExtra, roster, schedule, selectedClassId, setSelectedClassId }) {
 const [saving, setSaving] = useState(false)
 const [newName, setNewName] = useState('')
 const [search, setSearch] = useState('')
@@ -42,17 +42,13 @@ useEffect(() => {
 // keeps its own instructor, and this pre-class value only seeds a class that
 // has none yet.
 const [pendingInstructor, setPendingInstructor] = useState('')
-const [noteText, setNoteText] = useState(note)
-const [noteSaved, setNoteSaved] = useState(false)
-useEffect(() => { setNoteText(note); setNoteSaved(false) }, [note, date])
-// Changing the date clears the selected class, the pre-class instructor, and any saved message.
-useEffect(() => { setSelectedClassId(''); setPendingInstructor(''); setSavedMessage('') }, [date, setSelectedClassId])
+// Changing the date clears the selected class and the pre-class instructor.
+useEffect(() => { setSelectedClassId(''); setPendingInstructor('') }, [date, setSelectedClassId])
 // Clear the search box when switching classes so the new roster shows in full.
 useEffect(() => { setSearch('') }, [selectedClassId])
 
 const weekdayId = weekdayIdFromDate(date)
 const dayClasses = schedule[weekdayId] || []
-const markedClassCount = dayClasses.filter((cls) => attendance[`${date}/${cls.id}`]?.length).length
 const selectedClass = dayClasses.find((cls) => cls.id === selectedClassId) || null
 // Live combined roster for the selected class (from Firestore).
 const students = selectedClass ? classRoster(selectedClass, roster) : []
@@ -67,24 +63,24 @@ const extraStudents = (recordKey && extras[recordKey]) || []
 // fall back to '' and render blank. When no class is selected we show the
 // pre-class instructor from Stage 1 so the gating rule still works.
 const storedInstructor = recordKey
-    ? (draftMeta?.[recordKey]?.instructor || savedAttendance?.[recordKey]?.instructor || '')
+    ? recordInstructor(draftMeta?.[recordKey], savedAttendance?.[recordKey])
     : ''
-const storedAssistant = recordKey
-    ? (draftMeta?.[recordKey]?.assistant || savedAttendance?.[recordKey]?.assistant || '')
-    : ''
+
+const storedAssistant = draftMeta?.[recordKey]?.assistant ?? savedAttendance?.[recordKey]?.assistant ?? ''
+const classNote = draftMeta?.[recordKey]?.note ?? savedAttendance?.[recordKey]?.note ?? ''
+
 const displayedInstructor = selectedClass ? storedInstructor : pendingInstructor
-const displayedAssistant = selectedClass ? storedAssistant : ''
+
 
 // Build the metadata written alongside a draft/save for the selected class,
 // using the given instructor/assistant (defaults keep the class's current values).
 function metaFor(instructor = storedInstructor, assistant = storedAssistant) {
     if (!selectedClass) return null
-    return { label: selectedClass.label, time: selectedClass.time, tag: selectedClass.tag, instructor, assistant }
+    return { label: selectedClass.label, time: selectedClass.time, tag: selectedClass.tag, instructor, assistant, note: classNote }
 }
 const classMeta = metaFor()
 
 function togglePresent(name) {
-setSavedMessage('')
 const current = attendance[recordKey] || []
 const updated = current.includes(name)
     ? current.filter((student) => student !== name)
@@ -98,13 +94,14 @@ setDraft(recordKey, updated, classMeta)
 function changeInstructor(instructor) {
     setDraft(recordKey, attendance[recordKey] || [], metaFor(instructor, storedAssistant))
 }
-function changeAssistant(assistant) {
-    setDraft(recordKey, attendance[recordKey] || [], metaFor(storedInstructor, assistant))
-}
 
 return (
 <section className="container py-4 text-start" style={{ maxWidth: '480px' }}>
-    <h1 className="h3">Attendance</h1>
+    <header className="page-intro">
+     
+        <h1 className="h3">Attendance</h1>
+     
+    </header>
 
     <div className="mb-3">
     <label htmlFor="attendance-date" className="form-label">Today's Date</label>
@@ -113,7 +110,7 @@ return (
         type="date"
         className="form-control form-control-lg"
         value={date}
-        onChange={(event) => { setDate(event.target.value); setSavedMessage('') }}
+        onChange={(event) => { setDate(event.target.value) }}
     />
     </div>
 
@@ -134,32 +131,21 @@ return (
             value={displayedInstructor}
             onChange={(event) => {
                 const value = event.target.value
-                if (selectedClass) {
-                    // Editing the selected class's own instructor.
-                    changeInstructor(value)
-                    // Clearing it also clears the selected class so the roster
-                    // can't stay visible without an instructor (gating rule).
-                    if (!value) setSelectedClassId('')
-                } else {
-                    // Pre-class entry point: set the instructor that unlocks the
-                    // class dropdown and seeds the class once one is selected.
-                    setPendingInstructor(value)
-                    if (!value) setSelectedClassId('')
+                setPendingInstructor(value)
+                if (!value) {
+                    // Leaving a class must not erase its recorded instructor.
+                    setSelectedClassId('')
+                    return
                 }
+                if (selectedClass) changeInstructor(value)
             }}
         >
             <option value="">Who takes the attendance?</option>
-            <option value="Shihan Michelle">Shihan Michelle</option>
-            <option value="Sensei Zelda">Sensei Zelda</option>
-            <option value="Sensei Diane">Sensei Diane</option>
-            <option value="Sensei David">Sensei David</option>
-            <option value="Senpai Maria">Senpai Maria</option>
-            <option value="Senpai Tak">Senpai Tak</option>
-            <option value="Senpai Khaing">Senpai Khaing</option>
-            <option value="Senpai Ren">Senpai Ren</option>
-            <option value="Senpai Zach">Senpai Zach</option>
-            <option value="Rachel">Rachel</option>
-            <option value="Arsenio">Arsenio</option>
+            {[...new Set([
+                'Shihan Michelle', 'Sensei Zelda', 'Sensei Diane', 'Sensei David',
+                'Senpai Maria', 'Senpai Tak', 'Senpai Khaing', 'Senpai Ren',
+                'Senpai Zach', 'Rachel', 'Arsenio', displayedInstructor,
+            ])].filter(Boolean).map((name) => <option key={name} value={name}>{name}</option> )}
         </select>
         </div>
 
@@ -175,18 +161,18 @@ return (
             onChange={(event) => {
                 const newClassId = event.target.value
                 setSelectedClassId(newClassId)
-                // Seed a class that has no instructor yet with the pre-class
-                // instructor, so each class starts with the chosen instructor but
+                // Seed a class that has no instructor yet with the current
+                // selection, so each class starts with the chosen instructor but
                 // keeps its own value independently afterward. A class that
                 // already has a stored instructor is left untouched.
                 const newClass = dayClasses.find((cls) => cls.id === newClassId)
-                if (newClass && pendingInstructor) {
+                if (newClass && displayedInstructor) {
                     const newKey = `${date}/${newClass.id}`
                     const existing = draftMeta?.[newKey]?.instructor || savedAttendance?.[newKey]?.instructor || ''
                     if (!existing) {
                         setDraft(newKey, attendance[newKey] || [], {
                             label: newClass.label, time: newClass.time, tag: newClass.tag,
-                            instructor: pendingInstructor,
+                            instructor: displayedInstructor,
                             assistant: draftMeta?.[newKey]?.assistant || savedAttendance?.[newKey]?.assistant || '',
                         })
                     }
@@ -209,7 +195,7 @@ return (
     )}
 
     {/* STAGE 2 — shown once a class is selected: the roster and class-specific content. */}
-    {date && selectedClass && (
+    {date && selectedClass && storedInstructor && (
     <>
         <div className="attendance-class-summary mb-3" style={{ top: summaryTop }}>
         <h2 className="h5">
@@ -250,7 +236,7 @@ return (
             const isPresent = presentStudents.includes(name)
 
             return (
-            <li key={name} className="list-group-item d-flex justify-content-between align-items-center gap-3">
+            <li key={name} className={`list-group-item d-flex justify-content-between align-items-center gap-3${isPresent ? ' attendance-present' : ''}`}>
                 <span>
                 {name}
                 {isPresent && <span className="d-block text-success">Present ✓</span>}
@@ -274,7 +260,7 @@ return (
             {extraStudents.map((name) => {
                 const isPresent = presentStudents.includes(name)
                 return (
-                <li key={name} className="list-group-item d-flex justify-content-between align-items-center gap-3">
+                <li key={name} className={`list-group-item d-flex justify-content-between align-items-center gap-3${isPresent ? ' attendance-present' : ''}`}>
                     <span>
                     {name} <span className="badge text-bg-secondary">Added</span>
                     {isPresent && <span className="d-block text-success">Present ✓</span>}
@@ -286,7 +272,6 @@ return (
                         style={{ minHeight: '44px', minWidth: '90px' }}
                         aria-label={`${isPresent ? 'Undo present for' : 'Mark present for'} ${name}`}
                         onClick={() => {
-                            setSavedMessage('')
                             const updated = isPresent
                                 ? presentStudents.filter((s) => s !== name)
                                 : [...presentStudents, name]
@@ -300,7 +285,7 @@ return (
                         className="btn btn-outline-danger"
                         style={{ minHeight: '44px' }}
                         aria-label={`Remove ${name}`}
-                        onClick={() => { setSavedMessage(''); removeExtra(recordKey, name, classMeta) }}
+                        onClick={() => { removeExtra(recordKey, name, classMeta) }}
                     >
                         Remove
                     </button>
@@ -317,7 +302,6 @@ return (
                 event.preventDefault()
                 addExtra(recordKey, newName, classMeta)
                 setNewName('')
-                setSavedMessage('')
             }}
         >
             <input
@@ -334,53 +318,47 @@ return (
         </form>
 
         <div className="mt-4">
-            <label htmlFor="day-note" className="form-label">Notes for {date}</label>
+            <label htmlFor="class-note" className="form-label">Notes for {selectedClass.label} — {selectedClass.time}</label>
             <textarea
-                id="day-note"
+                id="class-note"
                 className="form-control"
                 rows={4}
-                placeholder="Write anything about today (applies to the whole day)."
-                value={noteText}
-                onChange={(event) => { setNoteText(event.target.value); setNoteSaved(false) }}
+                placeholder="Write notes for this class."
+                value={classNote}
+                onChange={(event) => setDraft(recordKey, presentStudents, { ...classMeta, note: event.target.value })}
             />
-            <button
-                type="button"
-                className="btn btn-outline-primary mt-2"
-                style={{ minHeight: '44px' }}
-                onClick={() => { saveNote(date, noteText); setNoteSaved(true) }}
-            >
-                Save Note
-            </button>
-            {noteSaved && <span role="status" className="ms-2 text-success">Saved</span>}
         </div>
 
     </>
     )}
     {date && (
     <div className="mt-4">
-        <p className="text-muted">Save the attendance or The App will save attendance automattically after midnight local time.</p>
-        <p>{markedClassCount} {markedClassCount === 1 ? 'class' : 'classes'} with attendance for {date}.</p>
+        {selectedClass && (
+        <>
+        <p className="text-muted">Save attendance for {selectedClass.label} — {selectedClass.time} on {date}. Each class is saved separately. </p>
         <button
             type="button"
             className="btn btn-danger btn-lg w-100 mt-3"
-            disabled={markedClassCount === 0 || saving}
+            disabled={presentStudents.length === 0 || !storedInstructor || saving}
             onClick={async () => {
-                setSavedMessage('')
                 setSaving(true)
                 try {
-                    if (await saveAttendance()) {
-                        setSavedMessage(`Saved attendance for ${date}. Choose this date in Reports to view all classes.`)
+                    if (await saveAttendance(selectedClass.id)) {
+                        window.alert(`Attendance saved for ${selectedClass.label} — ${selectedClass.time} on ${date}.`)
                     } else {
-                        setSavedMessage('Attendance was not saved. Please try again.')
+                        window.alert('Attendance was not saved. Check this class’s instructor and your connection, then try again.')
                     }
+                } catch {
+                    window.alert('Unable to save attendance. Please try again.')
                 } finally {
                     setSaving(false)
                 }
             }}
         >
-            {saving ? 'Saving…' : "Save Today’s Attendance"}
+            {saving ? 'Saving…' : "Save This Class’s Attendance"}
         </button>
-        {savedMessage && <p role="status" className="mt-3">{savedMessage}</p>}
+        </>
+        )}
         <Button variant="outline-primary" as={Link} to="/reports" className="d-inline-block mt-3">View Attendance Reports</Button>
     </div>
     )}
