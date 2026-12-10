@@ -49,6 +49,7 @@ useEffect(() => { setSearch('') }, [selectedClassId])
 
 const weekdayId = weekdayIdFromDate(date)
 const dayClasses = schedule[weekdayId] || []
+const savedClassCount = Object.keys(savedAttendance || {}).filter((key) => key.startsWith(`${date}/`)).length
 const selectedClass = dayClasses.find((cls) => cls.id === selectedClassId) || null
 // Live combined roster for the selected class (from Firestore).
 const students = selectedClass ? classRoster(selectedClass, roster) : []
@@ -358,7 +359,13 @@ return (
             {saving ? 'Saving…' : "Save This Class’s Attendance"}
         </button>
         </>
+
+  
         )}
+        <div className="alert alert-info mt-3 mb-0" aria-live="polite" aria-atomic="true">
+            <div className="fw-semibold">Saved attendance — <time dateTime={date}>{date}</time></div>
+            <div>{savedClassCount} {savedClassCount === 1 ? 'class' : 'classes'} saved for this date.</div>
+        </div>
         <Button variant="outline-primary" as={Link} to="/reports" className="d-inline-block mt-3">View Attendance Reports</Button>
     </div>
     )}
