@@ -32,7 +32,7 @@ async function handleSubmit(event) {
 
 return (
 <div className="mb-2">
-    <strong>Instructor:</strong> {instructor || 'Select instructor'}
+    <strong>Name: </strong> {instructor || 'Select instructor'}
     {!editing ? (
         <button type="button" className="btn btn-outline-primary btn-sm ms-2 report-action"
             aria-label={`Edit instructor for ${recordLabel}`}

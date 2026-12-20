@@ -7,10 +7,13 @@ import './App.css'
 import logo from './assets/Logo.jpg'
 import SignIn from './auth/signin.jsx'
 import Attendance from './components/attendance.jsx'
+import Announcements from './components/announcements.jsx'
+import { resetAnnouncementDismissals } from './data/announcement-dismissals'
 import Report from './components/report.jsx'
 import Schedule from './components/schedule.jsx'
 import Students from './components/students.jsx'
 import { recordInstructor, requireInstructor } from './data/attendance'
+import { renameRosterStudent } from './data/students'
 import { programOrder, programs } from './data/programs'
 import { seedSchedule, sortClassesByTime, weekdayIdFromDate, weekdayOrder, withClassTimeRanges } from './data/schedule'
 import { auth, db } from './firebase/firebase'
@@ -242,6 +245,7 @@ async function handleSignOut() {
     setAuthError('')
     try {
         await signOut(auth)
+        resetAnnouncementDismissals()
     } catch {
         setAuthError('Unable to sign out. Please try again.')
     } finally {
@@ -406,6 +410,16 @@ function addStudent(programId, name) {
     }).catch(() => setAuthError('Unable to add the student. Check your connection.'))
 }
 
+async function editStudent(programId, oldName, newName) {
+    const rosterRef = doc(db, 'roster', programId)
+    // Read the latest roster so a rename does not overwrite another instructor's edits.
+    await runTransaction(db, async (transaction) => {
+        const snapshot = await transaction.get(rosterRef)
+        const students = renameRosterStudent(snapshot.data()?.students || [], oldName, newName)
+        transaction.update(rosterRef, { students })
+    })
+}
+
 function removeStudent(programId, name) {
     const current = roster[programId]?.students || []
     const students = current.filter((s) => s !== name)
@@ -492,6 +506,7 @@ return (
             <Nav.Link as={NavLink} eventKey="/reports" to="/reports">Reports</Nav.Link>
             <Nav.Link as={NavLink} eventKey="/students" to="/students">Students</Nav.Link>
             <Nav.Link as={NavLink} eventKey="/schedule" to="/schedule">Schedule</Nav.Link>
+            <Nav.Link as={NavLink} eventKey="/announcements" to="/announcements">Announcements</Nav.Link>
             <Nav.Link as="button" type="button" className="nav-signout" onClick={handleSignOut} disabled={signingOut}>
                 {signingOut ? 'Signing out…' : 'Sign Out'}
             </Nav.Link>
@@ -510,9 +525,10 @@ return (
             <Route path="/" element={<Navigate to={user ? '/attendance' : '/signin'} replace />} />
             <Route path="/attendance" element={user ? attendancePage : <Navigate to="/signin" replace />} />
             <Route path="/reports" element={user ? <Report today={getToday()} savedAttendance={savedAttendance} undoPresent={undoPresent} notes={notes} updateInstructor={updateInstructor} /> : <Navigate to="/signin" replace />} />
-            <Route path="/students" element={user ? <Students roster={roster} addStudent={addStudent} removeStudent={removeStudent} /> : <Navigate to="/signin" replace />} />
+            <Route path="/students" element={user ? <Students roster={roster} addStudent={addStudent} editStudent={editStudent} removeStudent={removeStudent} /> : <Navigate to="/signin" replace />} />
             <Route path="/schedule" element={user ? <Schedule schedule={schedule} roster={roster} addScheduleClass={addScheduleClass} removeScheduleClass={removeScheduleClass} /> : <Navigate to="/signin" replace />} />
             <Route path="*" element={<Navigate to={user ? '/attendance' : '/signin'} replace />} />
+            <Route path="/announcements" element={user ? <Announcements key={user.uid} userId={user.uid} /> : <Navigate to="/signin" replace />} />
         </Routes>
     )}
 

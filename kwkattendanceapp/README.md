@@ -2,6 +2,8 @@
 
 A simple attendance app for Ken Wa Kan instructors, designed for people who prefer clear labels, large buttons, and few steps. Built by Senpai Khaing.
 
+Daily Kicksite email reminder: see [setup and activation instructions](REMINDERS.md). The endpoint is implemented; delivery requires configuring Resend, deploying, and enabling the 8:30 PM New York scheduler.
+
 This README documents the project through the date picker, program selection, and Present/Undo stage. It separates working features from planned features and explains the code so each change can be understood before adding more.
 
 ## Current progress

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Button } from 'react-bootstrap'
+import AttendanceAnnouncements from './attendance-announcements'
 import { Link } from 'react-router-dom'
 import { recordInstructor } from '../data/attendance'
 import { classRoster, weekdayIdFromDate } from '../data/schedule'
@@ -98,6 +99,7 @@ function changeInstructor(instructor) {
 
 return (
 <section className="container py-4 text-start" style={{ maxWidth: '480px' }}>
+    <AttendanceAnnouncements key={pendingInstructor} instructor={pendingInstructor} />
     <header className="page-intro">
      
         <h1 className="h3">Attendance</h1>
