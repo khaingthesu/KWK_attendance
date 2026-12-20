@@ -319,9 +319,9 @@ async function saveAttendance(classId) {
     batch.set(doc(db, 'saved', docIdFor(recordKey)), {
         date,
         classId: cls.id,
-        classLabel: cls.label || '',
-        time: cls.time || '',
-        tag: cls.tag || '',
+        classLabel: existingSaved?.classLabel ?? cls.label ?? '',
+        time: existingSaved?.time ?? cls.time ?? '',
+        tag: existingSaved?.tag ?? cls.tag ?? '',
         instructor: requireInstructor(recordInstructor(meta, existingSaved)),
         assistant: meta?.assistant ?? existingSaved?.assistant ?? '',
         note: meta?.note ?? existingSaved?.note ?? '',
@@ -337,16 +337,23 @@ async function saveAttendance(classId) {
     }
 }
 
-async function updateInstructor(recordKey, name) {
-    const instructor = requireInstructor(name)
+async function updateSavedAttendance(recordKey, changes) {
+    const instructor = requireInstructor(changes.instructor)
+    const classLabel = changes.classLabel.trim()
+    if (!classLabel) throw new Error('Enter a class name.')
+    const updates = {
+        classLabel, instructor,
+        time: changes.time.trim(), tag: changes.tag.trim(),
+        assistant: changes.assistant.trim(), note: changes.note,
+        students: [...new Set(changes.students.map((name) => name.trim()).filter(Boolean))],
+    }
     const savedRef = doc(db, 'saved', docIdFor(recordKey))
     const draftRef = doc(db, 'drafts', docIdFor(recordKey))
     await runTransaction(db, async (transaction) => {
         const saved = await transaction.get(savedRef)
-        const draft = await transaction.get(draftRef)
-        if (!saved.exists()) throw new Error('The saved report no longer exists.')
-        transaction.update(savedRef, { instructor })
-        if (draft.exists()) transaction.update(draftRef, { instructor })
+        if (!saved.exists()) throw new Error('The saved attendance no longer exists. Refresh and try again.')
+        transaction.update(savedRef, updates)
+        transaction.set(draftRef, { ...saved.data(), ...updates }, { merge: true })
     })
 }
 
@@ -474,6 +481,7 @@ const attendancePage = (
         setDate={setDate}
         attendance={attendance}
         savedAttendance={savedAttendance}
+        updateSavedAttendance={updateSavedAttendance}
         draftMeta={draftMeta}
         setDraft={setDraft}
         saveAttendance={saveAttendance}
@@ -524,7 +532,7 @@ return (
             <Route path="/signin" element={user ? <Navigate to="/attendance" replace /> : <SignIn />} />
             <Route path="/" element={<Navigate to={user ? '/attendance' : '/signin'} replace />} />
             <Route path="/attendance" element={user ? attendancePage : <Navigate to="/signin" replace />} />
-            <Route path="/reports" element={user ? <Report today={getToday()} savedAttendance={savedAttendance} undoPresent={undoPresent} notes={notes} updateInstructor={updateInstructor} /> : <Navigate to="/signin" replace />} />
+            <Route path="/reports" element={user ? <Report today={getToday()} savedAttendance={savedAttendance} undoPresent={undoPresent} notes={notes} updateSavedAttendance={updateSavedAttendance} /> : <Navigate to="/signin" replace />} />
             <Route path="/students" element={user ? <Students roster={roster} addStudent={addStudent} editStudent={editStudent} removeStudent={removeStudent} /> : <Navigate to="/signin" replace />} />
             <Route path="/schedule" element={user ? <Schedule schedule={schedule} roster={roster} addScheduleClass={addScheduleClass} removeScheduleClass={removeScheduleClass} /> : <Navigate to="/signin" replace />} />
             <Route path="*" element={<Navigate to={user ? '/attendance' : '/signin'} replace />} />

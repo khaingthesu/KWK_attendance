@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Button } from 'react-bootstrap'
 import AttendanceAnnouncements from './attendance-announcements'
+import SavedAttendanceEditor from './saved-attendance-editor'
 import { Link } from 'react-router-dom'
 import { recordInstructor } from '../data/attendance'
 import { classRoster, weekdayIdFromDate } from '../data/schedule'
@@ -13,7 +14,7 @@ function tagBadgeClass(tag) {
     return ''
 }
 
-function Attendance({ date, setDate, attendance, savedAttendance, draftMeta, setDraft, saveAttendance, extras, addExtra, removeExtra, roster, schedule, selectedClassId, setSelectedClassId }) {
+function Attendance({ date, setDate, attendance, savedAttendance, updateSavedAttendance, draftMeta, setDraft, saveAttendance, extras, addExtra, removeExtra, roster, schedule, selectedClassId, setSelectedClassId }) {
 const [saving, setSaving] = useState(false)
 const [newName, setNewName] = useState('')
 const [search, setSearch] = useState('')
@@ -58,7 +59,7 @@ const students = selectedClass ? classRoster(selectedClass, roster) : []
 // Each date + class keeps its own marks.
 const recordKey = selectedClass ? `${date}/${selectedClass.id}` : ''
 const presentStudents = (recordKey && attendance[recordKey]) || []
-const extraStudents = (recordKey && extras[recordKey]) || []
+const extraStudents = [...new Set([...(extras[recordKey] || []), ...presentStudents.filter((name) => !students.includes(name))])]
 
 // This class's own stored instructor/assistant: draft value first (per-class,
 // survives reload), then the saved record. Legacy records without these fields
@@ -78,7 +79,9 @@ const displayedInstructor = selectedClass ? storedInstructor : pendingInstructor
 // using the given instructor/assistant (defaults keep the class's current values).
 function metaFor(instructor = storedInstructor, assistant = storedAssistant) {
     if (!selectedClass) return null
-    return { label: selectedClass.label, time: selectedClass.time, tag: selectedClass.tag, instructor, assistant, note: classNote }
+    const saved = savedAttendance?.[recordKey]
+    return { label: saved?.classLabel ?? selectedClass.label, time: saved?.time ?? selectedClass.time,
+        tag: saved?.tag ?? selectedClass.tag, instructor, assistant, note: classNote }
 }
 const classMeta = metaFor()
 
@@ -367,6 +370,12 @@ return (
         <div className="alert alert-info mt-3 mb-0" aria-live="polite" aria-atomic="true">
             <div className="fw-semibold">Saved attendance — <time dateTime={date}>{date}</time></div>
             <div>{savedClassCount} {savedClassCount === 1 ? 'class' : 'classes'} saved for this date.</div>
+            {Object.entries(savedAttendance || {}).filter(([, record]) => record.date === date).map(([key, record]) => (
+                <div key={key} className="d-flex justify-content-between align-items-center gap-2 mt-3">
+                    <span>{record.classLabel || record.programName || 'Class'} — {record.time}</span>
+                    <SavedAttendanceEditor record={record} onSave={(changes) => updateSavedAttendance(key, changes)} />
+                </div>
+            ))}
         </div>
         <Button variant="outline-primary" as={Link} to="/reports" className="d-inline-block mt-3">View Attendance Reports</Button>
     </div>

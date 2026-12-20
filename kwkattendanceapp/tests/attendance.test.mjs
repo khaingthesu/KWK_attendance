@@ -5,7 +5,7 @@ import { recordInstructor, requireInstructor } from '../src/data/attendance.js'
 
 // Exercise the persistence handlers with an in-memory Firestore batch.
 const source = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
-const handlers = source.slice(source.indexOf('function setDraft('), source.indexOf('async function updateInstructor('))
+const handlers = source.slice(source.indexOf('function setDraft('), source.indexOf('async function updateSavedAttendance('))
 function setup(overrides = {}) {
     const state = {
         date: '2026-12-08', attendance: {}, draftMeta: {}, savedAttendance: {},
@@ -128,4 +128,66 @@ test('saving without a valid marked class writes nothing', async () => {
         assert.equal(await app.saveAttendance(id), false)
     }
     assert.equal(app.writes.length, 0)
+})
+
+function savedEditorSetup({ exists = true, fail = false } = {}) {
+    const writes = []
+    const original = { date: '2026-12-08', classId: 'karate', students: ['Old'], note: 'Old note' }
+    const handler = source.slice(source.indexOf('async function updateSavedAttendance('), source.indexOf('function undoPresent('))
+    const env = {
+        requireInstructor, db: {}, docIdFor: (key) => key.replace('/', '_'),
+        doc: (_db, collection, id) => `${collection}/${id}`,
+        runTransaction: async (_db, callback) => {
+            if (fail) throw new Error('Offline')
+            await callback({
+                get: async () => ({ exists: () => exists, data: () => original }),
+                update: (path, data) => writes.push({ path, data }),
+                set: (path, data) => writes.push({ path, data }),
+            })
+        },
+    }
+    const update = new Function(...Object.keys(env), `${handler}; return updateSavedAttendance`)(...Object.values(env))
+    return { update, writes }
+}
+
+const editedDetails = {
+    classLabel: 'Karate', instructor: ' Sensei Diane ', assistant: 'Assistant',
+    time: '10:00 AM', tag: 'ZOOM', note: '', students: [' Alice ', 'Bob', 'Alice', ''],
+}
+
+test('editing saved attendance synchronizes details and students with its draft', async () => {
+    const { update, writes } = savedEditorSetup()
+    await update('2026-12-08/karate', editedDetails)
+    assert.deepEqual(writes.map(({ path }) => path), ['saved/2026-12-08_karate', 'drafts/2026-12-08_karate'])
+    for (const { data } of writes) {
+        assert.deepEqual(data.students, ['Alice', 'Bob'])
+        assert.equal(data.instructor, 'Sensei Diane')
+        assert.equal(data.assistant, 'Assistant')
+        assert.equal(data.note, '')
+        assert.equal(data.time, '10:00 AM')
+    }
+    assert.equal(writes[1].data.date, '2026-12-08')
+    assert.equal(writes[1].data.classId, 'karate')
+})
+
+test('saved attendance can be corrected to zero students without deleting the record', async () => {
+    const { update, writes } = savedEditorSetup()
+    await update('2026-12-08/karate', { ...editedDetails, students: [] })
+    assert.deepEqual(writes[0].data.students, [])
+})
+
+test('invalid edits and missing records do not write changes', async () => {
+    for (const changes of [{ ...editedDetails, instructor: ' ' }, { ...editedDetails, classLabel: ' ' }]) {
+        const { update, writes } = savedEditorSetup()
+        await assert.rejects(update('2026-12-08/karate', changes))
+        assert.equal(writes.length, 0)
+    }
+    const { update, writes } = savedEditorSetup({ exists: false })
+    await assert.rejects(update('2026-12-08/karate', editedDetails), /no longer exists/)
+    assert.equal(writes.length, 0)
+})
+
+test('save failures reach the editor so it can keep the form open for retry', async () => {
+    const { update } = savedEditorSetup({ fail: true })
+    await assert.rejects(update('2026-12-08/karate', editedDetails), /Offline/)
 })
