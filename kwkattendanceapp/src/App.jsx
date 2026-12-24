@@ -15,8 +15,9 @@ import Students from './components/students.jsx'
 import { recordInstructor, requireInstructor } from './data/attendance'
 import { renameRosterStudent } from './data/students'
 import { programOrder, programs } from './data/programs'
-import { seedSchedule, sortClassesByTime, weekdayIdFromDate, weekdayOrder, withClassTimeRanges } from './data/schedule'
+import { sortClassesByTime, weekdayIdFromDate, weekdayOrder, withClassTimeRanges } from './data/schedule'
 import { auth, db } from './firebase/firebase'
+import { writeScheduleDay, scheduleErrorMessage } from './data/schedule-storage'
 
 function getToday() {
     const today = new Date()
@@ -53,6 +54,7 @@ const [roster, setRoster] = useState({})
 const [rosterLoaded, setRosterLoaded] = useState(false)
 const [schedule, setSchedule] = useState({})
 const [scheduleLoaded, setScheduleLoaded] = useState(false)
+const [scheduleError, setScheduleError] = useState('')
 const [notes, setNotes] = useState({})
 
 useEffect(() => {
@@ -180,6 +182,10 @@ useEffect(() => {
         })
         setSchedule(next)
         setScheduleLoaded(true)
+        setScheduleError('')
+    }, (error) => {
+        setScheduleLoaded(false)
+        setScheduleError(scheduleErrorMessage(error))
     })
 
     const unsubRoster = onSnapshot(collection(db, 'roster'), (snapshot) => {
@@ -210,6 +216,9 @@ useEffect(() => {
         unsubSaved()
         unsubExtras()
         unsubSchedule()
+        setSchedule({})
+        setScheduleLoaded(false)
+        setScheduleError('')
         unsubRoster()
         unsubNotes()
     }
@@ -232,10 +241,9 @@ useEffect(() => {
     if (!user || !scheduleLoaded) return
     weekdayOrder.forEach((weekdayId) => {
         if (!schedule[weekdayId]) {
-            setDoc(doc(db, 'schedule', weekdayId), {
-                weekday: weekdayId,
-                classes: seedSchedule[weekdayId],
-            }).catch(() => {})
+            runTransaction(db, (transaction) =>
+                writeScheduleDay(transaction, doc(db, 'schedule', weekdayId), weekdayId)
+            ).catch((error) => setScheduleError(scheduleErrorMessage(error)))
         }
     })
 }, [user, scheduleLoaded, schedule])
@@ -442,21 +450,17 @@ function removeStudent(programId, name) {
 }
 
 function addScheduleClass(weekdayId, cls) {
-    const classes = sortClassesByTime([...(schedule[weekdayId] || []), cls])
-    setSchedule((records) => ({ ...records, [weekdayId]: classes }))
-    setDoc(doc(db, 'schedule', weekdayId), {
-        weekday: weekdayId,
-        classes,
-    }).catch(() => setAuthError('Unable to add the class. Check your connection.'))
+    return runTransaction(db, (transaction) =>
+        writeScheduleDay(transaction, doc(db, 'schedule', weekdayId), weekdayId,
+            (classes) => [...classes.filter((entry) => entry.id !== cls.id), cls])
+    )
 }
 
 function removeScheduleClass(weekdayId, classId) {
-    const classes = (schedule[weekdayId] || []).filter((cls) => cls.id !== classId)
-    setSchedule((records) => ({ ...records, [weekdayId]: classes }))
-    setDoc(doc(db, 'schedule', weekdayId), {
-        weekday: weekdayId,
-        classes,
-    }).catch(() => setAuthError('Unable to remove the class. Check your connection.'))
+    return runTransaction(db, (transaction) =>
+        writeScheduleDay(transaction, doc(db, 'schedule', weekdayId), weekdayId,
+            (classes) => classes.filter((cls) => cls.id !== classId))
+    )
 }
 
 function removeExtra(recordKey, name, meta) {
@@ -534,7 +538,7 @@ return (
             <Route path="/attendance" element={user ? attendancePage : <Navigate to="/signin" replace />} />
             <Route path="/reports" element={user ? <Report today={getToday()} savedAttendance={savedAttendance} undoPresent={undoPresent} notes={notes} updateSavedAttendance={updateSavedAttendance} /> : <Navigate to="/signin" replace />} />
             <Route path="/students" element={user ? <Students roster={roster} addStudent={addStudent} editStudent={editStudent} removeStudent={removeStudent} /> : <Navigate to="/signin" replace />} />
-            <Route path="/schedule" element={user ? <Schedule schedule={schedule} roster={roster} addScheduleClass={addScheduleClass} removeScheduleClass={removeScheduleClass} /> : <Navigate to="/signin" replace />} />
+            <Route path="/schedule" element={user ? <Schedule key={user.uid} schedule={schedule} loaded={scheduleLoaded} error={scheduleError} addScheduleClass={addScheduleClass} removeScheduleClass={removeScheduleClass} /> : <Navigate to="/signin" replace />} />
             <Route path="*" element={<Navigate to={user ? '/attendance' : '/signin'} replace />} />
             <Route path="/announcements" element={user ? <Announcements key={user.uid} userId={user.uid} /> : <Navigate to="/signin" replace />} />
         </Routes>

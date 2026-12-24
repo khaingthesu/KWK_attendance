@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Collapse } from 'react-bootstrap'
+import { scheduleErrorMessage } from '../data/schedule-storage'
 import { programOrder, programs } from '../data/programs'
 import { TAG_OPTIONS, weekdayLabels, weekdayOrder } from '../data/schedule'
 
@@ -21,6 +22,9 @@ function WeekdayColumn({ weekday, classes, addScheduleClass, removeScheduleClass
     const [tag, setTag] = useState('')
     const [checkedPrograms, setCheckedPrograms] = useState([])
     const [fixedName, setFixedName] = useState('')
+    const [saving, setSaving] = useState(false)
+    const [error, setError] = useState('')
+    const [status, setStatus] = useState('')
     const weekdayName = weekdayLabels[weekday]
 
     function toggleProgram(programId) {
@@ -31,31 +35,59 @@ function WeekdayColumn({ weekday, classes, addScheduleClass, removeScheduleClass
         )
     }
 
-    function handleAdd(event) {
+    async function handleAdd(event) {
         event.preventDefault()
         const trimmedLabel = label.trim()
         const trimmedTime = time.trim()
         const trimmedFixed = fixedName.trim()
-        if (!trimmedLabel || !trimmedTime) return
-        if (checkedPrograms.length === 0 && !trimmedFixed) return
-        addScheduleClass(weekday, {
-            id: crypto.randomUUID(),
-            label: trimmedLabel,
-            time: trimmedTime,
-            tag,
-            programs: [...checkedPrograms],
-            fixedStudents: trimmedFixed ? [trimmedFixed] : [],
-        })
-        setLabel('')
-        setTime('')
-        setTag('')
-        setCheckedPrograms([])
-        setFixedName('')
+        if (saving) return
+        setError('')
+        setStatus('')
+        if (!trimmedLabel || !trimmedTime) {
+            setError('Enter a class name and time.')
+            return
+        }
+        if (checkedPrograms.length === 0 && !trimmedFixed) {
+            setError('Select at least one program or enter a fixed student name.')
+            return
+        }
+        setSaving(true)
+        try {
+            await addScheduleClass(weekday, {
+                id: crypto.randomUUID(),
+                label: trimmedLabel,
+                time: trimmedTime,
+                tag,
+                programs: [...checkedPrograms],
+                fixedStudents: trimmedFixed ? [trimmedFixed] : [],
+            })
+            setLabel('')
+            setTime('')
+            setTag('')
+            setCheckedPrograms([])
+            setFixedName('')
+            setStatus('Class saved.')
+        } catch (error) {
+            setError(scheduleErrorMessage(error))
+        } finally {
+            setSaving(false)
+        }
     }
 
-    function handleRemove(cls) {
+    async function handleRemove(cls) {
         if (window.confirm(`Remove "${cls.label}" (${cls.time}) from ${weekdayName}? Saved attendance is not affected.`)) {
-            removeScheduleClass(weekday, cls.id)
+            if (saving) return
+            setSaving(true)
+            setError('')
+            setStatus('')
+            try {
+                await removeScheduleClass(weekday, cls.id)
+                setStatus('Class removed.')
+            } catch (error) {
+                setError(scheduleErrorMessage(error))
+            } finally {
+                setSaving(false)
+            }
         }
     }
 
@@ -80,6 +112,8 @@ function WeekdayColumn({ weekday, classes, addScheduleClass, removeScheduleClass
             <Collapse in={expanded}>
             <div id={`day-content-${weekday}`} role="region" aria-labelledby={`day-toggle-${weekday}`}>
 
+            {error && <p className="text-danger p-3 mb-0" role="alert">{error}</p>}
+            {status && <p className="text-success p-3 mb-0" role="status">{status}</p>}
             <ul className="list-group list-group-flush">
                 {classes.length === 0 && (
                     <li className="list-group-item text-muted">No classes yet.</li>
@@ -96,6 +130,7 @@ function WeekdayColumn({ weekday, classes, addScheduleClass, removeScheduleClass
                             className="btn btn-sm btn-outline-danger"
                             style={{ minHeight: '44px' }}
                             aria-label={`Remove ${cls.label} at ${cls.time} from ${weekdayName}`}
+                            disabled={saving}
                             onClick={() => handleRemove(cls)}
                         >
                             Remove
@@ -116,6 +151,7 @@ function WeekdayColumn({ weekday, classes, addScheduleClass, removeScheduleClass
                 <Collapse in={showAddForm}>
                 <div id={`add-class-form-${weekday}`}>
                 <form className="schedule-add-form d-flex flex-column gap-2 mt-3" onSubmit={handleAdd}>
+                    <fieldset disabled={saving} className="d-flex flex-column gap-2">
                     <label htmlFor={`label-${weekday}`} className="form-label mb-0">Class name</label>
                     <input
                         id={`label-${weekday}`}
@@ -175,8 +211,9 @@ function WeekdayColumn({ weekday, classes, addScheduleClass, removeScheduleClass
                         onChange={(event) => setFixedName(event.target.value)}
                     />
                     <button type="submit" className="btn btn-primary" style={{ minHeight: '44px' }}>
-                        Add Class
+                        {saving ? 'Saving…' : 'Add Class'}
                     </button>
+                    </fieldset>
                 </form>
                 </div>
                 </Collapse>
@@ -187,14 +224,16 @@ function WeekdayColumn({ weekday, classes, addScheduleClass, removeScheduleClass
     )
 }
 
-function Schedule({ schedule, addScheduleClass, removeScheduleClass }) {
+function Schedule({ schedule, loaded, error, addScheduleClass, removeScheduleClass }) {
     return (
         <section className="container-fluid py-4 text-start">
             <h1 className="h3">Weekly Schedule</h1>
           
             <p className="text-muted small mt-2 mb-3">Select a day to view its classes or add a new one/ remove.</p>
+            {error && <p className="text-danger" role="alert">{error}</p>}
+            {!loaded && !error && <p role="status">Loading schedule…</p>}
             <div className="schedule-days d-flex flex-column gap-3 pb-3">
-                {weekdayOrder.map((weekday) => (
+                {loaded && weekdayOrder.map((weekday) => (
                     <WeekdayColumn
                         key={weekday}
                         weekday={weekday}
