@@ -1,6 +1,6 @@
 import { collection, deleteDoc, deleteField, doc, onSnapshot, serverTimestamp, updateDoc, writeBatch } from 'firebase/firestore'
 import { useEffect, useState } from 'react'
-import { Tab, Tabs } from 'react-bootstrap'
+import { Modal, Tab, Tabs } from 'react-bootstrap'
 import { announcementAudienceOrder, announcementAudiences } from '../data/announcements'
 import { programs } from '../data/programs'
 import { db } from '../firebase/firebase'
@@ -30,6 +30,62 @@ function Announcements({ userId }) {
     const [deleting, setDeleting] = useState(null)
     const [completionError, setCompletionError] = useState('')
     const [today, setToday] = useState(todayDate)
+    const [editing, setEditing] = useState(null)
+    const [updating, setUpdating] = useState(false)
+    const [editError, setEditError] = useState('')
+
+    function startEdit(item) {
+        setEditing({
+            id: item.id,
+            text: item.text || '',
+            programIds: Array.isArray(item.programIds) ? [...item.programIds] : item.programId === 'all' ? Object.keys(programs) : item.programId ? [item.programId] : [],
+            ticketDetails: item.ticketDetails || '',
+            includedItems: item.includedItems || '',
+            startDate: item.startDate || '',
+            endDate: item.endDate || '',
+        })
+        setEditError('')
+        setStatus('')
+    }
+
+    function updateEdit(field, value) {
+        setEditing((current) => ({ ...current, [field]: value }))
+        setEditError('')
+    }
+
+    async function saveEdit(event) {
+        event.preventDefault()
+        if (updating || !editing) return
+        if (!editing.programIds.length) {
+            setEditError('Choose at least one program.')
+            return
+        }
+        if (!editing.text.trim() || !editing.startDate || (editing.endDate && editing.endDate < editing.startDate)) {
+            setEditError('Enter announcement text and a start date. The end date must be on or after the start date.')
+            return
+        }
+        setUpdating(true)
+        setEditError('')
+        try {
+            await updateDoc(doc(db, 'announcements', editing.id), {
+                text: editing.text.trim(),
+                programIds: editing.programIds,
+                programNames: editing.programIds.map((id) => announcementAudiences[id]?.name || programs[id]?.name || id),
+                ticketDetails: editing.ticketDetails.trim(),
+                includedItems: editing.includedItems.trim(),
+                startDate: editing.startDate,
+                endDate: editing.endDate || null,
+                updatedAt: serverTimestamp(),
+                updatedBy: userId,
+            })
+            setEditing(null)
+            setStatus('Announcement updated.')
+        } catch {
+            setEditError('Unable to save changes. Your edits are still here. Check your connection and permissions, then try again.')
+        } finally {
+            setUpdating(false)
+        }
+    }
 
     useEffect(() => onSnapshot(collection(db, 'announcements'), (snapshot) => {
         setHistory(snapshot.docs.map((item) => ({ ...item.data(), id: item.id }))
@@ -135,6 +191,7 @@ function Announcements({ userId }) {
                         <span className="fw-semibold">{dateLabel(item.startDate)} – {item.endDate ? dateLabel(item.endDate) : 'No end date'}</span>
                         <div className="d-flex flex-wrap align-items-center gap-2">
                             <span className={`badge ${state === 'Active' ? 'bg-success' : 'bg-secondary'}`}>{state}</span>
+                            <button type="button" className="btn btn-sm btn-outline-primary" disabled={Boolean(completing || deleting || updating)} onClick={() => startEdit(item)}>Edit</button>
                             <button type="button" className="btn btn-sm btn-outline-primary" disabled={Boolean(completing || deleting)} onClick={() => setComplete(item.id, !item.completed)}>
                                 {completing === item.id ? 'Updating…' : item.completed ? 'Undo' : 'Mark complete'}
                             </button>
@@ -206,6 +263,39 @@ function Announcements({ userId }) {
                     {renderList(history, 'No saved announcements yet.', true)}
                 </Tab>
             </Tabs>
+            <Modal show={Boolean(editing)} onHide={() => { if (!updating) setEditing(null) }} backdrop={updating ? 'static' : true} keyboard={!updating} centered scrollable aria-labelledby="edit-announcement-title">
+                <Modal.Header closeButton={!updating}>
+                    <Modal.Title id="edit-announcement-title">Edit announcement</Modal.Title>
+                </Modal.Header>
+                {editing && <form onSubmit={saveEdit}>
+                    <Modal.Body>
+                        <fieldset disabled={updating}>
+                            <fieldset className="mb-3">
+                                <legend className="form-label fs-6">Programs (choose one or more)</legend>
+                                {[...new Set([...announcementAudienceOrder, ...Object.keys(programs), ...editing.programIds])].map((id) => <div key={id} className="form-check">
+                                    <input id={`edit-program-${id}`} type="checkbox" className="form-check-input" checked={editing.programIds.includes(id)} onChange={(event) => updateEdit('programIds', event.target.checked ? [...editing.programIds, id] : editing.programIds.filter((value) => value !== id))} />
+                                    <label htmlFor={`edit-program-${id}`} className="form-check-label">{announcementAudiences[id]?.name || programs[id]?.name || id}</label>
+                                </div>)}
+                            </fieldset>
+                            <label htmlFor="edit-announcement-text" className="form-label">Announcement text</label>
+                            <textarea id="edit-announcement-text" className="form-control mb-3" rows={4} required autoFocus value={editing.text} onChange={(event) => updateEdit('text', event.target.value)} />
+                            <label htmlFor="edit-announcement-ticket" className="form-label">Ticket / price details (optional)</label>
+                            <textarea id="edit-announcement-ticket" className="form-control mb-3" rows={2} value={editing.ticketDetails} onChange={(event) => updateEdit('ticketDetails', event.target.value)} />
+                            <label htmlFor="edit-announcement-included" className="form-label">What’s included (optional)</label>
+                            <textarea id="edit-announcement-included" className="form-control mb-3" rows={2} value={editing.includedItems} onChange={(event) => updateEdit('includedItems', event.target.value)} />
+                            <label htmlFor="edit-announcement-start" className="form-label">From date</label>
+                            <input id="edit-announcement-start" type="date" className="form-control mb-3" required value={editing.startDate} onChange={(event) => updateEdit('startDate', event.target.value)} />
+                            <label htmlFor="edit-announcement-end" className="form-label">To date (optional, inclusive)</label>
+                            <input id="edit-announcement-end" type="date" className="form-control" min={editing.startDate} value={editing.endDate} onChange={(event) => updateEdit('endDate', event.target.value)} />
+                        </fieldset>
+                        {editError && <p className="text-danger mt-3" role="alert">{editError}</p>}
+                    </Modal.Body>
+                    <Modal.Footer>
+                        <button type="button" className="btn btn-secondary" disabled={updating} onClick={() => setEditing(null)}>Cancel</button>
+                        <button type="submit" className="btn btn-primary" disabled={updating}>{updating ? 'Saving…' : 'Save changes'}</button>
+                    </Modal.Footer>
+                </form>}
+            </Modal>
         </section>
     )
 }
