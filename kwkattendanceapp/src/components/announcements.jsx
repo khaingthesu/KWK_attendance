@@ -267,7 +267,7 @@ function Announcements({ userId }) {
                 <Modal.Header closeButton={!updating}>
                     <Modal.Title id="edit-announcement-title">Edit announcement</Modal.Title>
                 </Modal.Header>
-                {editing && <form onSubmit={saveEdit}>
+                {editing && <form onSubmit={saveEdit} className="announcement-edit-form">
                     <Modal.Body>
                         <fieldset disabled={updating}>
                             <fieldset className="mb-3">

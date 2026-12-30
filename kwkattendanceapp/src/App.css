@@ -521,6 +521,18 @@ footer { margin-top: auto; padding: 16px 20px 28px; color: #5a5a5a; font-size: 0
 
 
 /* Announcement popup: side-by-side details on desktop, stacked on phones. */
+/* Let the editor body scroll inside the modal while its actions stay visible. */
+.announcement-edit-form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.announcement-edit-form .modal-body {
+  min-height: 0;
+  overflow-y: auto;
+}
+
 .attendance-announcements-modal .modal-title {
   font-size: clamp(1.15rem, 4vw, 1.5rem);
   overflow-wrap: anywhere;
