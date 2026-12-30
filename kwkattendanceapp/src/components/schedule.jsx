@@ -12,11 +12,12 @@ function tagBadgeClass(tag) {
     return ''
 }
 
-// One card per weekday. Lists that day's classes (remove with confirm) and an
-// add form at the bottom. To change a class, remove and re-add it.
+// One card per weekday, with a shared form for adding and editing classes.
 function WeekdayColumn({ weekday, classes, addScheduleClass, removeScheduleClass }) {
     const [expanded, setExpanded] = useState(false)
     const [showAddForm, setShowAddForm] = useState(false)
+    const [editingClass, setEditingClass] = useState(null)
+    const [description, setDescription] = useState('')
     const [label, setLabel] = useState('')
     const [time, setTime] = useState('')
     const [tag, setTag] = useState('')
@@ -35,11 +36,34 @@ function WeekdayColumn({ weekday, classes, addScheduleClass, removeScheduleClass
         )
     }
 
-    async function handleAdd(event) {
+    function resetForm() {
+        setEditingClass(null)
+        setLabel('')
+        setDescription('')
+        setTime('')
+        setTag('')
+        setCheckedPrograms([])
+        setFixedName('')
+    }
+
+    function handleEdit(cls) {
+        setEditingClass(cls)
+        setLabel(cls.label || '')
+        setDescription(cls.description || '')
+        setTime(cls.time || '')
+        setTag(cls.tag || '')
+        setCheckedPrograms([...(cls.programs || [])])
+        setFixedName((cls.fixedStudents || []).join('\n'))
+        setError('')
+        setStatus('')
+        setShowAddForm(true)
+    }
+
+    async function handleSave(event) {
         event.preventDefault()
         const trimmedLabel = label.trim()
         const trimmedTime = time.trim()
-        const trimmedFixed = fixedName.trim()
+        const fixedStudents = fixedName.split('\n').map((name) => name.trim()).filter(Boolean)
         if (saving) return
         setError('')
         setStatus('')
@@ -47,26 +71,25 @@ function WeekdayColumn({ weekday, classes, addScheduleClass, removeScheduleClass
             setError('Enter a class name and time.')
             return
         }
-        if (checkedPrograms.length === 0 && !trimmedFixed) {
+        if (checkedPrograms.length === 0 && fixedStudents.length === 0) {
             setError('Select at least one program or enter a fixed student name.')
             return
         }
         setSaving(true)
         try {
             await addScheduleClass(weekday, {
-                id: crypto.randomUUID(),
+                ...editingClass,
+                id: editingClass?.id || crypto.randomUUID(),
+                description: description.trim(),
                 label: trimmedLabel,
                 time: trimmedTime,
                 tag,
                 programs: [...checkedPrograms],
-                fixedStudents: trimmedFixed ? [trimmedFixed] : [],
+                fixedStudents,
             })
-            setLabel('')
-            setTime('')
-            setTag('')
-            setCheckedPrograms([])
-            setFixedName('')
-            setStatus('Class saved.')
+            resetForm()
+            if (editingClass) setShowAddForm(false)
+            setStatus(editingClass ? 'Class updated.' : 'Class saved.')
         } catch (error) {
             setError(scheduleErrorMessage(error))
         } finally {
@@ -82,6 +105,10 @@ function WeekdayColumn({ weekday, classes, addScheduleClass, removeScheduleClass
             setStatus('')
             try {
                 await removeScheduleClass(weekday, cls.id)
+                if (editingClass?.id === cls.id) {
+                    resetForm()
+                    setShowAddForm(false)
+                }
                 setStatus('Class removed.')
             } catch (error) {
                 setError(scheduleErrorMessage(error))
@@ -124,7 +151,19 @@ function WeekdayColumn({ weekday, classes, addScheduleClass, removeScheduleClass
                         <span className="schedule-class-info">
                             <span className="fw-semibold">{cls.label}</span>
                             {cls.tag && <span className={tagBadgeClass(cls.tag)}>{cls.tag}</span>}
+                            {cls.description && <span className="schedule-class-description text-muted small">{cls.description}</span>}
                         </span>
+                        <div className="schedule-class-actions d-flex flex-wrap gap-2">
+                        <button
+                            type="button"
+                            className="btn btn-sm btn-outline-primary"
+                            style={{ minHeight: '44px' }}
+                            aria-label={`Edit ${cls.label} at ${cls.time} on ${weekdayName}`}
+                            disabled={saving}
+                            onClick={() => handleEdit(cls)}
+                        >
+                            Edit
+                        </button>
                         <button
                             type="button"
                             className="btn btn-sm btn-outline-danger"
@@ -135,6 +174,7 @@ function WeekdayColumn({ weekday, classes, addScheduleClass, removeScheduleClass
                         >
                             Remove
                         </button>
+                        </div>
                     </li>
                 ))}
             </ul>
@@ -144,14 +184,21 @@ function WeekdayColumn({ weekday, classes, addScheduleClass, removeScheduleClass
                     className="btn btn-outline-primary"
                     aria-expanded={showAddForm}
                     aria-controls={`add-class-form-${weekday}`}
-                    onClick={() => setShowAddForm((open) => !open)}
+                    disabled={saving}
+                    onClick={() => {
+                        resetForm()
+                        setError('')
+                        setStatus('')
+                        setShowAddForm((open) => !open)
+                    }}
                 >
-                    {showAddForm ? 'Close add-class form' : '+ Add class'}
+                    {showAddForm ? (editingClass ? 'Cancel editing' : 'Close add-class form') : '+ Add class'}
                 </button>
                 <Collapse in={showAddForm}>
                 <div id={`add-class-form-${weekday}`}>
-                <form className="schedule-add-form d-flex flex-column gap-2 mt-3" onSubmit={handleAdd}>
+                <form className="schedule-add-form d-flex flex-column gap-2 mt-3" onSubmit={handleSave}>
                     <fieldset disabled={saving} className="d-flex flex-column gap-2">
+                    <legend className="h6">{editingClass ? `Edit ${editingClass.label}` : 'Add class'}</legend>
                     <label htmlFor={`label-${weekday}`} className="form-label mb-0">Class name</label>
                     <input
                         id={`label-${weekday}`}
@@ -161,6 +208,15 @@ function WeekdayColumn({ weekday, classes, addScheduleClass, removeScheduleClass
                         aria-label={`Class label for ${weekdayName}`}
                         value={label}
                         onChange={(event) => setLabel(event.target.value)}
+                    />
+                    <label htmlFor={`description-${weekday}`} className="form-label mb-0">Description</label>
+                    <textarea
+                        id={`description-${weekday}`}
+                        className="form-control"
+                        rows={3}
+                        placeholder="Optional class details"
+                        value={description}
+                        onChange={(event) => setDescription(event.target.value)}
                     />
                     <label htmlFor={`time-${weekday}`} className="form-label mb-0">Start and end time</label>
                     <input
@@ -201,17 +257,17 @@ function WeekdayColumn({ weekday, classes, addScheduleClass, removeScheduleClass
                             </div>
                         ))}
                     </fieldset>
-                    <label htmlFor={`fixed-${weekday}`} className="form-label mb-0">Fixed student name (private lesson)</label>
-                    <input
+                    <label htmlFor={`fixed-${weekday}`} className="form-label mb-0">Fixed student names (one per line)</label>
+                    <textarea
                         id={`fixed-${weekday}`}
-                        type="text"
+                        rows={2}
                         className="form-control"
                         placeholder="private class student"
                         value={fixedName}
                         onChange={(event) => setFixedName(event.target.value)}
                     />
                     <button type="submit" className="btn btn-primary" style={{ minHeight: '44px' }}>
-                        {saving ? 'Saving…' : 'Add Class'}
+                        {saving ? 'Saving…' : (editingClass ? 'Save changes' : 'Add Class')}
                     </button>
                     </fieldset>
                 </form>
@@ -229,7 +285,7 @@ function Schedule({ schedule, loaded, error, addScheduleClass, removeScheduleCla
         <section className="container-fluid py-4 text-start">
             <h1 className="h3">Weekly Schedule</h1>
           
-            <p className="text-muted small mt-2 mb-3">Select a day to view its classes or add a new one/ remove.</p>
+            <p className="text-muted small mt-2 mb-3">Select a day to view, add, edit, or remove classes.</p>
             {error && <p className="text-danger" role="alert">{error}</p>}
             {!loaded && !error && <p role="status">Loading schedule…</p>}
             <div className="schedule-days d-flex flex-column gap-3 pb-3">
