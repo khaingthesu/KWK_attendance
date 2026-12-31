@@ -19,7 +19,7 @@ function dateLabel(value) {
 }
 
 function Announcements({ userId }) {
-    const [entries, setEntries] = useState(() => [newEntry()])
+    const [entries, setEntries] = useState([])
     const [history, setHistory] = useState([])
     const [loading, setLoading] = useState(true)
     const [loadError, setLoadError] = useState('')
@@ -110,7 +110,7 @@ function Announcements({ userId }) {
 
     async function handleSave(event) {
         event.preventDefault()
-        if (saving) return
+        if (saving || !entries.length) return
         setStatus('')
         setError('')
         if (entries.some((entry) => !entry.programIds.length || entry.programIds.some((id) => !announcementAudienceOrder.includes(id)))) {
@@ -135,7 +135,7 @@ function Announcements({ userId }) {
                 })
             })
             await batch.commit()
-            setEntries([newEntry()])
+            setEntries([])
             setStatus('Announcements saved. You can find them in History.')
         } catch {
             setError('Unable to save announcements. Your entries are still here. Check your connection and Firestore permissions, then try again.')
@@ -220,7 +220,8 @@ function Announcements({ userId }) {
             {completionError && <p className="text-danger" role="alert">{completionError}</p>}
             <Tabs defaultActiveKey="announcements" id="announcement-tabs" className="mb-3">
                 <Tab eventKey="announcements" title="Announcements">
-                    <form onSubmit={handleSave} className="d-flex flex-column gap-3">
+                    <button type="button" className="btn btn-outline-primary mb-3" disabled={saving || entries.length >= 100} aria-expanded={entries.length > 0} aria-controls="new-announcement-form" onClick={() => { setEntries((current) => [...current, newEntry()]); setStatus(''); setError('') }}>Add New Announcement</button>
+                    {entries.length > 0 && <form id="new-announcement-form" onSubmit={handleSave} className="d-flex flex-column gap-3">
                         {entries.map((entry, index) => <fieldset key={entry.id} className="card p-3" disabled={saving}>
                             <legend className="h6 float-none w-auto px-1">Announcement {index + 1}</legend>
                             <fieldset className="mb-3">
@@ -249,11 +250,11 @@ function Announcements({ userId }) {
                             {entries.length > 1 && <button type="button" className="btn btn-outline-danger align-self-start mt-3" aria-label={`Remove announcement ${index + 1}`} onClick={() => setEntries((current) => current.filter((item) => item.id !== entry.id))}>Remove</button>}
                         </fieldset>)}
                         <div className="d-flex flex-wrap gap-2">
-                            <button type="button" className="btn btn-outline-primary" disabled={saving || entries.length >= 100} onClick={() => { setEntries((current) => [...current, newEntry()]); setStatus('') }}>Add announcement</button>
                             <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save announcements'}</button>
+                            <button type="button" className="btn btn-outline-secondary" disabled={saving} onClick={() => { setEntries([]); setError('') }}>Cancel</button>
                         </div>
                         {error && <p className="text-danger" role="alert">{error}</p>}
-                    </form>
+                    </form>}
                     <h2 className="h5 mt-4 mb-3">Active announcements</h2>
                     {renderList(history.filter((item) => !item.completed && item.startDate <= today && (!item.endDate || item.endDate >= today)), 'No active announcements for today.')}
                 </Tab>
